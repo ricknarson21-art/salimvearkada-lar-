@@ -117,7 +117,7 @@
     #music-queue a{color:#a9c8ff}
     .voice-settings[hidden]{display:none}
     .voice-settings{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px}
-    #music-player iframe{pointer-events:none;display:block;width:100%;min-height:200px;aspect-ratio:16/9;border:0;margin-top:8px}
+    #music-player iframe{display:block;width:100%;min-height:200px;aspect-ratio:16/9;border:0;margin-top:8px}
     .screen-viewer{margin-top:10px;padding:10px;border:1px solid #456080;border-radius:8px}
     .screen-viewer>button{margin-left:8px}
     .screen-viewer video{display:block;width:100%;max-height:65vh;background:#080d16;margin-top:8px}
@@ -204,12 +204,6 @@
         </form>
         <div id="music-session" hidden>
           <p class="statusline">🎵 Müzik Botu bu odada</p>
-          <div class="voice-settings">
-            <button id="music-back" type="button" disabled>⏪ 10 sn</button>
-            <button id="music-toggle" type="button" disabled>Duraklat</button>
-            <button id="music-forward" type="button" disabled>10 sn ⏩</button>
-            <label>Oda müzik sesi <input id="music-volume" type="range" min="0" max="100" value="100" disabled></label>
-          </div>
           <button id="music-unmute" type="button" hidden>Müziğin sesini aç</button>
           <div id="music-player"></div>
           <div id="music-queue-section" hidden>
@@ -285,6 +279,10 @@ let musicSession = null;
 let musicYouTubeApi = null;
 let musicYouTubePlayer = null;
 let musicPlayerReady = false;
+let musicSampleTimer = null;
+let musicSample = null;
+let musicIgnoreUntil = 0;
+let musicAutoplayMuted = false;
 const MUSIC_BOT_ID = "birartibir-room-music";
 let muted = false;
 let pttEnabled = localStorage.getItem("birartibir_ptt")==="on";
@@ -1337,7 +1335,7 @@ function renderMusicQueue(){
 }
 
 function renderMusicSession(session, serverNow){
-  const key=session ? session.room+"/"+session.track_id+"/"+session.video_id+"/"+session.started_at+"/"+session.paused_position+"/"+(session.volume ?? 100) : null;
+  const key=session ? session.room+"/"+session.track_id+"/"+session.video_id+"/"+session.started_at+"/"+session.paused_position+"/"+(session.volume ?? 100)+"/"+Boolean(session.muted) : null;
   if(key===musicSession?.key || (!key && !musicSession)){
     if(musicSession && JSON.stringify(musicSession.queue)!==JSON.stringify(session.queue)){
       musicSession.queue=session.queue;
@@ -1346,21 +1344,25 @@ function renderMusicSession(session, serverNow){
     return;
   }
   const next=session ? {
-    key, trackId:session.track_id, queue:session.queue || [], videoId:session.video_id, startedAt:session.started_at, pausedPosition:session.paused_position ?? null, volume:session.volume ?? 100,
+    key, trackId:session.track_id, queue:session.queue || [], videoId:session.video_id, startedAt:session.started_at, pausedPosition:session.paused_position ?? null, volume:session.volume ?? 100, muted:Boolean(session.muted),
     age:Math.max(0,serverNow-Date.parse(session.started_at)), receivedAt:performance.now()
   } : null;
   if(next && musicSession?.trackId===next.trackId && musicSession?.videoId===next.videoId){
     const positionChanged=musicSession.startedAt!==next.startedAt || musicSession.pausedPosition!==next.pausedPosition;
+    const audioChanged=musicSession.volume!==next.volume || musicSession.muted!==next.muted;
     Object.assign(musicSession,next);
     if(musicPlayerReady){
-      musicYouTubePlayer.setVolume(next.volume);
+      if(audioChanged) applyMusicAudio(musicYouTubePlayer,musicSession);
       if(positionChanged) applyMusicPlayback(musicYouTubePlayer,musicSession);
     }
-    renderMusicControls();
     renderMusicQueue();
     return;
   }
   musicSession=next;
+  clearInterval(musicSampleTimer);
+  musicSample=null;
+  musicIgnoreUntil=0;
+  musicAutoplayMuted=false;
   $("music-unmute").hidden=true;
   if(musicYouTubePlayer) musicYouTubePlayer.destroy();
   musicYouTubePlayer=null;
@@ -1369,7 +1371,6 @@ function renderMusicSession(session, serverNow){
   $("music-session").hidden=!musicSession;
   $("music-stop").disabled=!musicSession || musicCommandPending;
   renderMusicQueue();
-  renderMusicControls();
   if(musicSession) openMusicPlayer();
   renderSidebarVoiceUsers();
 }
@@ -1378,14 +1379,46 @@ function musicElapsed(session){
   return session.pausedPosition ?? (session.age+performance.now()-session.receivedAt)/1000;
 }
 
-function renderMusicControls(){
-  const disabled=!musicSession || !musicPlayerReady || musicCommandPending;
-  for(const id of ["music-back","music-toggle","music-forward","music-volume"]) $(id).disabled=disabled;
-  $("music-toggle").textContent=musicSession?.pausedPosition===null ? "Duraklat" : "Devam et";
-  $("music-volume").value=musicSession?.volume ?? 100;
+function applyMusicAudio(player,session){
+  musicIgnoreUntil=performance.now()+1000;
+  player.setVolume(session.volume);
+  if(session.muted || musicAutoplayMuted) player.mute();
+  else player.unMute();
+}
+
+function sampleMusicControls(player,session,states){
+  const now=performance.now();
+  if(session!==musicSession || musicCommandPending || now<musicIgnoreUntil) return;
+  const state=player.getPlayerState();
+  if(state===states.PLAYING || state===states.PAUSED){
+    const position=player.getCurrentTime();
+    if(!Number.isFinite(position)) return;
+    const paused=state===states.PAUSED;
+    const previous=musicSample;
+    musicSample={position,now,paused};
+    const expectedPaused=session.pausedPosition!==null;
+    if(paused!==expectedPaused){
+      musicPositionCommand(paused ? "pause" : "resume",position);
+      return;
+    }
+    const expected=previous ? previous.position+(previous.paused ? 0 : (now-previous.now)/1000) : musicElapsed(session);
+    if(Math.abs(position-expected)>2.5 && (!previous || now-previous.now<2500)){
+      musicPositionCommand("seek",position);
+      return;
+    }
+  }
+  const volume=Math.round(player.getVolume());
+  const playerMuted=player.isMuted();
+  if(musicAutoplayMuted && !playerMuted) musicAutoplayMuted=false;
+  const muted=musicAutoplayMuted ? session.muted : playerMuted;
+  if(Number.isFinite(volume) && (volume!==session.volume || muted!==session.muted)){
+    void sendMusicCommand("volume",{trackId:session.trackId,volume,muted});
+  }
 }
 
 function applyMusicPlayback(player,session){
+  musicSample=null;
+  musicIgnoreUntil=performance.now()+1500;
   const duration=player.getDuration();
   const position=Math.max(0, Math.min(musicElapsed(session),duration>0 ? duration-0.1 : 43200));
   player.seekTo(position,true);
@@ -1426,13 +1459,13 @@ function openMusicPlayer(){
   const elapsed=Math.floor(musicElapsed(session));
   const url=new URL("https://www.youtube.com/embed/"+musicSession.videoId);
   url.search=new URLSearchParams({
-    autoplay:session.pausedPosition===null ? "1" : "0",start:String(elapsed),playsinline:"1",controls:"0",disablekb:"1",enablejsapi:"1",origin:location.origin
+    autoplay:session.pausedPosition===null ? "1" : "0",start:String(elapsed),playsinline:"1",enablejsapi:"1",origin:location.origin
   });
   const frame=document.createElement("iframe");
   frame.title="Müzik Botu YouTube oynatıcısı";
   frame.src=url.href;
   frame.allow="autoplay; encrypted-media; picture-in-picture; fullscreen";
-  frame.tabIndex=-1;
+  frame.allowFullscreen=true;
   frame.referrerPolicy="strict-origin-when-cross-origin";
   $("music-player").replaceChildren(frame);
   void loadMusicYouTubeApi().then(api=>{
@@ -1442,12 +1475,13 @@ function openMusicPlayer(){
         onReady:({target})=>{
           if(session!==musicSession) return;
           musicPlayerReady=true;
-          target.setVolume(session.volume);
+          applyMusicAudio(target,session);
           applyMusicPlayback(target,session);
-          renderMusicControls();
-        },
+          musicSampleTimer=setInterval(()=>sampleMusicControls(target,session,api.PlayerState),300);
+              },
         onAutoplayBlocked:({target})=>{
           if(session!==musicSession || session.pausedPosition!==null || target.isMuted()) return;
+          musicAutoplayMuted=true;
           target.mute();
           $("music-unmute").hidden=false;
           target.playVideo();
@@ -1517,7 +1551,13 @@ async function sendMusicCommand(action,details={url:$("music-url").value.trim()}
     ]));
     if(result && scope===musicScope) renderMusicSession(result.session,result.now);
   }catch(error){
-    if(scope===musicScope) toast(error.message);
+    if(scope===musicScope){
+      if(musicSession && musicPlayerReady && ["seek","pause","resume","volume"].includes(action)){
+        applyMusicAudio(musicYouTubePlayer,musicSession);
+        applyMusicPlayback(musicYouTubePlayer,musicSession);
+      }
+      toast(error.message);
+    }
   }finally{
     if(scope===musicScope){
       musicCommandPending=false;
@@ -1736,7 +1776,6 @@ function renderVoiceButtons(){
   $("music-url").disabled=!musicConnected || musicCommandPending;
   $("music-play").disabled=!musicConnected || musicCommandPending;
   $("music-stop").disabled=!musicConnected || musicCommandPending || !musicSession;
-  renderMusicControls();
   const transition=switchingVoiceRoom || joiningVoice || leavingVoice || roomChanging;
   for(const button of document.querySelectorAll("[data-room]")){
     button.disabled=transition || muteChanging;
@@ -2175,19 +2214,11 @@ $("music-form").addEventListener("submit",event=>{
   event.preventDefault();
   void sendMusicCommand("play");
 });
-$("music-back").addEventListener("click",()=>musicPositionCommand("seek",musicElapsed(musicSession)-10));
-$("music-forward").addEventListener("click",()=>musicPositionCommand("seek",musicElapsed(musicSession)+10));
-$("music-toggle").addEventListener("click",()=>{
-  const action=musicSession.pausedPosition===null ? "pause" : "resume";
-  musicPositionCommand(action,musicElapsed(musicSession));
-});
-$("music-volume").addEventListener("change",event=>{
-  if(musicSession) void sendMusicCommand("volume",{trackId:musicSession.trackId,volume:Number(event.target.value)});
-});
 $("music-unmute").addEventListener("click",()=>{
-  if(!musicYouTubePlayer) return;
-  musicYouTubePlayer.unMute();
-  if(musicSession?.pausedPosition===null) applyMusicPlayback(musicYouTubePlayer,musicSession);
+  if(!musicPlayerReady || !musicSession) return;
+  musicAutoplayMuted=false;
+  applyMusicAudio(musicYouTubePlayer,musicSession);
+  applyMusicPlayback(musicYouTubePlayer,musicSession);
   $("music-unmute").hidden=true;
 });
 document.addEventListener("visibilitychange",()=>{

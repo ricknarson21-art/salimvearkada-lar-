@@ -4,7 +4,7 @@ import { roleOf, roomCall } from "./moderation.js";
 const STATE_URL = "https://bariaxpogmteuxsvbhjo.supabase.co/rest/v1/room_music_session";
 const QUEUE_URL = new URL("rpc/change_room_music_queue", STATE_URL.replace(/room_music_session$/, ""));
 const TRACK_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-const FIELDS = "room,video_id,started_at,paused_position,queue,track_id,volume";
+const FIELDS = "room,video_id,started_at,paused_position,queue,track_id,volume,muted";
 const reply = (body, status = 200) => Response.json(body, {
   status, headers: { "Cache-Control": "no-store" }
 });
@@ -68,13 +68,13 @@ export async function onRequestPost({ request, env, waitUntil = () => {} }) {
     }
 
     if (action === "volume") {
-      const { trackId, volume } = body;
+      const { trackId, volume, muted } = body;
       if (typeof trackId !== "string" || !TRACK_ID.test(trackId)
-          || !Number.isInteger(volume) || volume < 0 || volume > 100) {
+          || !Number.isInteger(volume) || volume < 0 || volume > 100 || (muted !== undefined && typeof muted !== "boolean")) {
         return reply({ error: "Geçersiz müzik ses seviyesi." }, 400);
       }
       const session = await stateRequest(env, "PATCH",
-        `?slot=eq.1&room=eq.${room}&track_id=eq.${trackId}&select=${FIELDS}`, { volume });
+        `?slot=eq.1&room=eq.${room}&track_id=eq.${trackId}&select=${FIELDS}`, { volume, muted });
       if (!session) return reply({ error: "Müzik oturumu değişti." }, 409);
       notifyRooms(env, [room], waitUntil);
       return reply({ session, now: Date.now() });
@@ -89,7 +89,7 @@ export async function onRequestPost({ request, env, waitUntil = () => {} }) {
       }
       const filters = new URLSearchParams({
         slot: "eq.1", room: `eq.${room}`, video_id: `eq.${currentVideo}`,
-        started_at: `eq.${new Date(startedAt).toISOString()}`, select: FIELDS
+        started_at: `eq.${startedAt}`, select: FIELDS
       });
       if (typeof body.trackId === "string" && TRACK_ID.test(body.trackId)) {
         filters.set("track_id", `eq.${body.trackId}`);
