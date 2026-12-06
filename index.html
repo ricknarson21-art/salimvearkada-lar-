@@ -11,13 +11,21 @@
   <style>
     :root{color-scheme:dark;--bg:#0b1220;--side:#111d30;--panel:#152238;--panel2:#1b2b43;--panel3:#20334f;--line:#263852;--text:#e5edf8;--muted:#9aabc2;--blue:#2563eb;--green:#34d399;--red:#dc4659}
     *{box-sizing:border-box}
-    body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Arial,system-ui,sans-serif}
+    body{margin:0;isolation:isolate;background:var(--bg);color:var(--text);font:14px/1.45 Arial,system-ui,sans-serif}
+    body::before{
+      content:"";
+      position:fixed;
+      inset:0;
+      z-index:-1;
+      pointer-events:none;
+      background:linear-gradient(#0b122040,#0b122040),url("assets/site-background.jpg") center 69% / cover no-repeat;
+    }
     button,input{font:inherit}
     button{border:0;border-radius:9px;padding:11px 16px;color:#fff;background:var(--blue);font-weight:700;cursor:pointer}
     button:hover{filter:brightness(1.1)}
     button:disabled{opacity:.5;cursor:not-allowed}
     .app{display:flex;min-height:100vh}
-    .sidebar{width:250px;flex:0 0 250px;background:var(--side);padding:22px 18px;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:100vh}
+    .sidebar{width:250px;flex:0 0 250px;background:#111d30cf;padding:22px 18px;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:100vh}
     .brand h1{font-size:22px;margin:0 0 18px;color:#fff;overflow-wrap:anywhere}
     .server-label{margin:0 0 12px;color:#c5d3e6}
     .voice-room-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
@@ -75,7 +83,7 @@
     .top{display:flex;justify-content:space-between;align-items:center;gap:12px}
     .top h1{font-size:28px;margin:0}
     .status-pill{font-size:12px;color:#b9f1d8;background:#1d463b;padding:7px 11px;border-radius:20px;white-space:nowrap}
-    .card{background:var(--panel);border:1px solid #253a57;border-radius:16px;padding:20px;box-shadow:0 6px 20px #0002}
+    .card{background:#152238bc;border:1px solid #253a57;border-radius:16px;padding:20px;box-shadow:0 6px 20px #0002}
     .card h2{font-size:21px;margin:0 0 10px;color:#f1f5f9}
     .online-title{margin:0 0 10px;color:#e5edf8}
     .online-grid{display:flex;flex-wrap:wrap;gap:12px;min-height:26px;padding:4px 0 8px}
@@ -88,7 +96,7 @@
     .muted-btn{background:#34445f}
     .danger{background:var(--red)}
     .statusline{color:var(--muted);font-size:13px;margin:12px 0 0;min-height:18px}
-    #messages{height:280px;overflow-y:auto;background:#0e192b;padding:15px;border-radius:12px}
+    #messages{height:280px;overflow-y:auto;background:#0e192b99;padding:15px;border-radius:12px}
     .message{padding:8px 3px;border-bottom:1px solid #1b2b43;overflow-wrap:anywhere}
     .message:last-child{border-bottom:0}
     .message strong{color:#9bbcff;margin-right:8px}
@@ -96,7 +104,7 @@
     .chatrow{display:flex;gap:8px;margin-top:12px}
     .chatrow input,.login-box input{min-width:0;padding:13px;border:1px solid #304866;border-radius:9px;background:#1c2d45;color:#fff;outline:none}
     .chatrow input{flex:1}
-    .login{position:fixed;inset:0;z-index:100;background:radial-gradient(ellipse at top,#243a5a,#0b1220 65%);display:flex;align-items:center;justify-content:center;padding:20px}
+    .login{position:fixed;inset:0;z-index:100;background:#0b122047;display:flex;align-items:center;justify-content:center;padding:20px}
     .login-box{width:min(380px,100%);background:#152238;border:1px solid #304866;border-radius:18px;padding:30px;text-align:center;box-shadow:0 25px 80px #0008}
     .login-box h1{margin:8px 0;color:#fff}
     .login-box p{color:var(--muted)}
