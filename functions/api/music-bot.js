@@ -4,7 +4,7 @@ import { roleOf, roomCall } from "./moderation.js";
 const STATE_URL = "https://bariaxpogmteuxsvbhjo.supabase.co/rest/v1/room_music_session";
 const QUEUE_URL = new URL("rpc/change_room_music_queue", STATE_URL.replace(/room_music_session$/, ""));
 const TRACK_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-const FIELDS = "room,video_id,started_at,paused_position,queue,track_id";
+const FIELDS = "room,video_id,started_at,paused_position,queue,track_id,volume";
 const reply = (body, status = 200) => Response.json(body, {
   status, headers: { "Cache-Control": "no-store" }
 });
@@ -46,7 +46,7 @@ export async function onRequestPost({ request, env, waitUntil = () => {} }) {
     const body = await request.json().catch(() => null);
     const room = body?.roomName;
     const action = body?.action;
-    if (!ALLOWED_ROOMS.has(room) || !["state", "play", "stop", "seek", "pause", "resume", "end", "skip", "clear"].includes(action)) {
+    if (!ALLOWED_ROOMS.has(room) || !["state", "play", "stop", "seek", "pause", "resume", "volume", "end", "skip", "clear"].includes(action)) {
       return reply({ error: "Geçersiz müzik komutu veya ses odası." }, 400);
     }
 
@@ -65,6 +65,19 @@ export async function onRequestPost({ request, env, waitUntil = () => {} }) {
 
     if (!await inVoiceRoom(env, room, user.id)) {
       return reply({ error: "Önce bu ses odasına katıl." }, 403);
+    }
+
+    if (action === "volume") {
+      const { trackId, volume } = body;
+      if (typeof trackId !== "string" || !TRACK_ID.test(trackId)
+          || !Number.isInteger(volume) || volume < 0 || volume > 100) {
+        return reply({ error: "Geçersiz müzik ses seviyesi." }, 400);
+      }
+      const session = await stateRequest(env, "PATCH",
+        `?slot=eq.1&room=eq.${room}&track_id=eq.${trackId}&select=${FIELDS}`, { volume });
+      if (!session) return reply({ error: "Müzik oturumu değişti." }, 409);
+      notifyRooms(env, [room], waitUntil);
+      return reply({ session, now: Date.now() });
     }
 
     if (["seek", "pause", "resume"].includes(action)) {
