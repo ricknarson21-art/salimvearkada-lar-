@@ -10,12 +10,21 @@
     if (!session?.access_token || active !== scope) return null;
     const response = await fetch("/api/adult-chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token },
+      headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: "Bearer " + session.access_token },
+      cache: "no-store",
       body: JSON.stringify({ action, content, adultConfirmed: true }),
       signal: active.controller.signal
     });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Sohbet kullanılamıyor.");
+    const data = await response.json().catch(() => null);
+    if (!data || typeof data !== "object") {
+      const ray = response.headers.get("cf-ray");
+      const code = ray ? `${response.status}, Cloudflare ${ray}` : String(response.status);
+      if (response.headers.get("cf-mitigated") === "challenge") {
+        throw new Error(`Cloudflare bu sohbet isteğini güvenlik kontrolüne aldı (HTTP ${code}).`);
+      }
+      throw new Error(`Sohbet sunucusu beklenen yanıtı vermedi (HTTP ${code}).`);
+    }
+    if (!response.ok) throw new Error(data.error || `Sohbet kullanılamıyor (HTTP ${response.status}).`);
     return data;
   }
 
