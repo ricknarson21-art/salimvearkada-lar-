@@ -19,6 +19,39 @@
     return data;
   }
 
+  function renderMessage(message) {
+    const row = document.createElement("div");
+    row.className = "message";
+    row.dataset.messageId = String(message.id);
+    const author = document.createElement("strong");
+    author.textContent = message.author;
+    const time = document.createElement("time");
+    time.textContent = timeLabel(message.created_at);
+    row.append(author, time, document.createTextNode(" "));
+    const videoId = /^\[\[adultembed:([1-9]\d{0,14})\]\]$/.exec(message.content)?.[1];
+    if (!videoId) {
+      row.append(document.createTextNode(message.content));
+      return row;
+    }
+    const play = document.createElement("button");
+    play.type = "button";
+    play.className = "muted-btn";
+    play.textContent = "+18 videoyu aç";
+    play.addEventListener("click", () => {
+      const frame = document.createElement("iframe");
+      frame.src = "https://adultembed.com/player/embed/" + videoId + "/";
+      frame.title = "+18 video oynatıcısı";
+      frame.allow = "encrypted-media; fullscreen";
+      frame.allowFullscreen = true;
+      frame.referrerPolicy = "strict-origin-when-cross-origin";
+      frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation allow-popups");
+      frame.style.cssText = "display:block;width:min(100%,480px);aspect-ratio:16/9;border:0;margin-top:8px";
+      play.replaceWith(frame);
+    }, { once: true });
+    row.append(play);
+    return row;
+  }
+
   async function refresh(active) {
     if (active.loading || active !== scope) return;
     active.loading = true;
@@ -28,16 +61,14 @@
       const lastId = data.messages.at(-1)?.id ?? null;
       if (active.lastId === lastId) return;
       active.lastId = lastId;
-      list.replaceChildren(...data.messages.map(message => {
-        const row = document.createElement("div");
-        row.className = "message";
-        const name = document.createElement("strong");
-        name.textContent = message.author;
-        const time = document.createElement("time");
-        time.textContent = timeLabel(message.created_at);
-        row.append(name, time, document.createTextNode(" " + message.content));
-        return row;
-      }));
+      const visible = new Set(data.messages.map(message => String(message.id)));
+      for (const row of Array.from(list.children)) {
+        if (!visible.has(row.dataset.messageId)) row.remove();
+      }
+      const existing = new Set(Array.from(list.children, row => row.dataset.messageId));
+      for (const message of data.messages) {
+        if (!existing.has(String(message.id))) list.append(renderMessage(message));
+      }
       list.scrollTop = list.scrollHeight;
     } catch (error) {
       if (active === scope) status.textContent = error.message;
