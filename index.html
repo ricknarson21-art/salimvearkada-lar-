@@ -91,7 +91,7 @@
     .muted-btn{background:#34445f}
     .danger{background:var(--red)}
     .statusline{color:var(--muted);font-size:13px;margin:12px 0 0;min-height:18px}
-    #messages{height:280px;overflow-y:auto;background:#0e192b99;padding:15px;border-radius:12px}
+    #adult-messages,#messages{height:280px;overflow-y:auto;background:#0e192b99;padding:15px;border-radius:12px}
     .message{padding:8px 3px;border-bottom:1px solid #1b2b43;overflow-wrap:anywhere}
     .message:last-child{border-bottom:0}
     .message strong{color:#9bbcff;margin-right:8px}
@@ -217,9 +217,18 @@
         </div>
       </section>
       <section class="card">
-        <div class="chat-title-row"><h2>💬 Genel sohbet</h2><button type="button" id="clear-chat-btn">🧹 Sohbeti temizle</button></div>
+        <div class="chat-title-row"><h2>💬 Genel sohbet</h2><button type="button" id="clear-chat-btn">🧹 Sohbeti temizle</button><button id="adult-chat-open" type="button" class="muted-btn">+18 sohbet</button></div>
         <div id="messages"><div class="empty">Mesajlar yükleniyor…</div></div>
         <div class="chatrow"><input id="msg" maxlength="2000" placeholder="Mesajını yaz…" autocomplete="off"><button id="send-btn">Gönder</button></div>
+      </section>
+      <section class="card" id="adult-chat" hidden>
+        <div class="chat-title-row"><h2>+18 sohbet</h2><button id="adult-chat-close" type="button" class="muted-btn">Kapat</button></div>
+        <div id="adult-messages" role="log" aria-label="+18 sohbet mesajları"></div>
+        <form id="adult-chat-form" class="chatrow">
+          <input id="adult-chat-input" maxlength="500" aria-label="+18 sohbet mesajı" placeholder="Mesaj veya /gif" required>
+          <button type="submit">Gönder</button>
+        </form>
+        <p id="adult-chat-status" class="statusline" role="status"></p>
       </section>
     </main>
   </div>
@@ -2288,5 +2297,6 @@ window.addEventListener("pagehide",()=>{
   if(notice){sessionStorage.removeItem("birartibir_access_notice");$("auth-error").textContent=notice;}
 })();
 </script>
+<script src="/adult-chat-ui.js"></script>
 </body>
 </html>
