@@ -24,7 +24,12 @@
       }
       throw new Error(`Sohbet sunucusu beklenen yanıtı vermedi (HTTP ${code}).`);
     }
-    if (!response.ok) throw new Error(data.error || `Sohbet kullanılamıyor (HTTP ${response.status}).`);
+    if (!response.ok) {
+      if (typeof data.error === "string") throw new Error(data.error);
+      const ray = response.headers.get("cf-ray");
+      const upstream = Number.isInteger(data.error_code) ? `, hata ${data.error_code}` : "";
+      throw new Error(`Sohbet isteği başarısız (HTTP ${response.status}${upstream}${ray ? `, Cloudflare ${ray}` : ""}).`);
+    }
     return data;
   }
 

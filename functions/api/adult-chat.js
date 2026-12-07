@@ -6,7 +6,7 @@ const reply = (body, status = 200) => Response.json(body, {
 });
 
 const VIDEO_MARKER = "[[adultembed:";
-const VIDEO_PATH = /^\/player\/embed\/([1-9]\d{0,14})\/?$/;
+const VIDEO_ID = /^[1-9]\d{0,14}$/;
 
 async function findVideo(origin) {
   const response = await fetch(
@@ -14,16 +14,14 @@ async function findVideo(origin) {
     {
       headers: { Accept: "application/json", "X-Site-URL": origin },
       redirect: "error",
-      signal: AbortSignal.timeout(7000)
+      signal: AbortSignal.timeout(15000)
     }
   );
   if (!response.ok) throw new Error("AdultEmbed HTTP " + response.status);
   const data = await response.json();
   const video = (Array.isArray(data) ? data : data.results ?? data.videos)?.[0];
-  if (!video?.embed?.url) return null;
-  const url = new URL(video.embed.url);
-  if (url.origin !== "https://adultembed.com" || url.username || url.password) return null;
-  return VIDEO_PATH.exec(url.pathname)?.[1] ?? null;
+  const id = String(video?.id ?? "");
+  return VIDEO_ID.test(id) ? id : null;
 }
 
 export async function onRequestPost({ request, env }) {
